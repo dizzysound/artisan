@@ -59,7 +59,10 @@ if TYPE_CHECKING:
 _log: Final[logging.Logger] = logging.getLogger(__name__)
 
 # don't update any of those as they are used to find the app settings
-application_name: Final[str] = 'Artisan'
+# Sonofresco patch: ARTISAN_INSTANCE=<name> (letters/digits) gives this copy its own settings
+# and its own single-instance key, so two Artisan windows can run side by side.
+instance_suffix: Final[str] = ''.join(c for c in os.environ.get('ARTISAN_INSTANCE', '') if c.isalnum())
+application_name: Final[str] = 'Artisan' + (('-' + instance_suffix) if instance_suffix else '')
 application_viewer_name: Final[str] = 'ArtisanViewer'
 application_organization_name: Final[str] = 'artisan-scope'
 application_organization_domain: Final[str] = 'artisan-scope.org'

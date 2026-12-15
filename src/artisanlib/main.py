@@ -212,7 +212,7 @@ from artisanlib.util import (appFrozen, uchr, decodeLocal, decodeLocalStrict, en
         deltaLabelPrefix, deltaLabelUTF8, deltaLabelBigPrefix, stringfromseconds, stringtoseconds,
         fromFtoCstrict, fromCtoFstrict, RoRfromFtoCstrict, RoRfromCtoFstrict,
         convertRoR, convertRoRstrict, convertTemp, path2url, toInt, toString, toList, toFloat,
-        toBool, toStringList, removeAll, application_name, application_viewer_name, application_organization_name,
+        toBool, toStringList, removeAll, instance_suffix, application_name, application_viewer_name, application_organization_name,
         application_organization_domain, application_desktop_file_name, getDataDirectory, getDocumentsDirectory, getAppPath, getResourcePath, debugLogLevelToggle,
         debugLogLevelActive, setDebugLogLevel, createGradient, natsort, setDeviceDebugLogLevel,
         comma2dot, is_proper_temp, weight_units, weight_units_lower, volume_units, float2float, float2str,
@@ -233,6 +233,9 @@ from artisanlib.styles import toolbar_style, tool_button_icon_style, combobox_st
 
 appGuid:Final[str] = '9068bd2fa8e54945a6be1f1a0a589e92'
 viewerAppGuid:Final[str] = '9068bd2fa8e54945a6be1f1a0a589e93'
+if instance_suffix: # Sonofresco patch: separate single-instance keys per ARTISAN_INSTANCE
+    appGuid += instance_suffix  # type: ignore[misc]
+    viewerAppGuid += instance_suffix  # type: ignore[misc]
 
 class Artisan(QtSingleApplication):
 
