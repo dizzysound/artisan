@@ -77,3 +77,48 @@ assert instances.launch_command() == [sys.executable, 'artisan.py']
 @pytest.mark.parametrize(('env', 'name'), [('', 'Artisan'), ('2', 'Artisan-2'), ('../2 ', 'Artisan-2')])
 def test_instance_has_its_own_application_name(env:str, name:str) -> None:
     assert run('from artisanlib import util; print(util.application_name)', ARTISAN_INSTANCE=env) == name
+
+
+def test_second_click_before_the_child_listens_takes_another_slot() -> None:
+    run(PRELUDE + '''
+class Child:
+    status = None
+    def poll(self):
+        return self.status
+children = []
+def popen(*args, **kwargs):
+    children.append(Child())
+    return children[-1]
+instances.subprocess.Popen = popen
+primary = listen(guid)
+assert instances.next_free_instance(guid) == '2'
+instances.start_window('2')
+assert instances.next_free_instance(guid) == '3'  # window 2 is still starting
+children[0].status = 0  # it has quit
+assert instances.next_free_instance(guid) == '2'
+''')
+
+
+AUTOSAVE = '''
+import sys
+from unittest.mock import MagicMock
+from artisanlib.main import ApplicationWindow
+window = MagicMock()
+window.qmc.autosaveflag = 1
+window.qmc.autosavepath = sys.argv[1]
+window.qmc.autosaveprefix = 'roast'
+window.qmc.autosaveimage = False
+window.generateFilename.return_value = 'roast_26-12-16_0900.alog'
+window.getProfile.return_value = {'title': sys.argv[2]}
+ApplicationWindow.automaticsave(window)
+'''
+
+
+def test_windows_do_not_overwrite_each_others_autosave(tmp_path:Path) -> None:
+    for window in ('', '2', '3', ''):  # the last one re-saves its own roast
+        environment = dict(os.environ, PYTHONPATH=str(SRC), ARTISAN_INSTANCE=window, QT_QPA_PLATFORM='offscreen')
+        result = subprocess.run([sys.executable, '-c', AUTOSAVE, str(tmp_path), window or '1'], cwd=SRC,
+            env=environment, capture_output=True, text=True, timeout=120, check=False)
+        assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        'roast_26-12-16_0900.alog', 'roast_26-12-16_0900_w2.alog', 'roast_26-12-16_0900_w3.alog']

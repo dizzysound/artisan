@@ -208,7 +208,7 @@ except Exception: # pylint: disable=broad-except
 
 from artisanlib.pid_control import PIDcontrol, FujiPID, DtaPID
 from artisanlib.atypes import (ProfileData, ComputedProfileInformation, RecentRoast, CurveSimilarity, ProductionData, ProductionDataStr, Wheel)
-from artisanlib.instances import next_free_instance, start_window
+from artisanlib.instances import next_free_instance, start_window, window_filename
 from artisanlib.util import (appFrozen, uchr, decodeLocal, decodeLocalStrict, encodeLocal, encodeLocalStrict, s2a, fill_gaps,
         deltaLabelPrefix, deltaLabelUTF8, deltaLabelBigPrefix, stringfromseconds, stringtoseconds,
         fromFtoCstrict, fromCtoFstrict, RoRfromFtoCstrict, RoRfromCtoFstrict,
@@ -13472,7 +13472,7 @@ class ApplicationWindow(QMainWindow):
                     prefix += self.qmc.batchprefix + str(self.qmc.roastbatchnr)
                 elif self.qmc.batchprefix != '':
                     prefix += self.qmc.batchprefix
-                filename = self.generateFilename(prefix=prefix)
+                filename = window_filename(self.generateFilename(prefix=prefix), instance_suffix)
                 filename_path = os.path.join(self.qmc.autosavepath,filename)
                 oldDir = str(QDir.current())
                 res = QDir.setCurrent(self.qmc.autosavepath)
