@@ -208,11 +208,12 @@ except Exception: # pylint: disable=broad-except
 
 from artisanlib.pid_control import PIDcontrol, FujiPID, DtaPID
 from artisanlib.atypes import (ProfileData, ComputedProfileInformation, RecentRoast, CurveSimilarity, ProductionData, ProductionDataStr, Wheel)
+from artisanlib.instances import next_free_instance, start_window, window_filename
 from artisanlib.util import (appFrozen, uchr, decodeLocal, decodeLocalStrict, encodeLocal, encodeLocalStrict, s2a, fill_gaps,
         deltaLabelPrefix, deltaLabelUTF8, deltaLabelBigPrefix, stringfromseconds, stringtoseconds,
         fromFtoCstrict, fromCtoFstrict, RoRfromFtoCstrict, RoRfromCtoFstrict,
         convertRoR, convertRoRstrict, convertTemp, path2url, toInt, toString, toList, toFloat,
-        toBool, toStringList, removeAll, application_name, application_viewer_name, application_organization_name,
+        toBool, toStringList, removeAll, instance_suffix, application_name, application_viewer_name, application_organization_name,
         application_organization_domain, application_desktop_file_name, getDataDirectory, getDocumentsDirectory, getAppPath, getResourcePath, debugLogLevelToggle,
         debugLogLevelActive, setDebugLogLevel, createGradient, natsort, setDeviceDebugLogLevel,
         comma2dot, is_proper_temp, weight_units, weight_units_lower, volume_units, float2float, float2str,
@@ -232,7 +233,11 @@ from artisanlib.styles import toolbar_style, tool_button_icon_style, combobox_st
 #dark_blue: Final[str] = '#3979ae' # buttons ON & START (was #147bb3)
 
 appGuid:Final[str] = '9068bd2fa8e54945a6be1f1a0a589e92'
+primaryAppGuid:Final[str] = appGuid # key of the primary window, without instance suffix
 viewerAppGuid:Final[str] = '9068bd2fa8e54945a6be1f1a0a589e93'
+if instance_suffix: # Sonofresco patch: separate single-instance keys per ARTISAN_INSTANCE
+    appGuid += instance_suffix  # type: ignore[misc]
+    viewerAppGuid += instance_suffix  # type: ignore[misc]
 
 class Artisan(QtSingleApplication):
 
@@ -1451,7 +1456,7 @@ class ApplicationWindow(QMainWindow):
         'eventquantifiermin', 'eventquantifiermax', 'eventquantifiercoarse', 'eventquantifieraction', 'clusterEventsFlag', 'eventquantifierlinspaces',
         'eventquantifierthresholdfine', 'eventquantifierthresholdcoarse', 'eventquantifierthresholdmed', 'lastdigitizedvalue', 'lastdigitizedtemp',
         'readingslcdsflags', 'controlsflags', 'logoimgalpha', 'logoimgflag', 'logofilename', 'redrawOnResize', 'searchtextartisansettings', 'fileMenu', 'editMenu',
-        'RoastMenu', 'ConfMenu', 'ToolkitMenu', 'viewMenu', 'helpMenu', 'newRoastMenu', 'fileLoadAction', 'openRecentMenu', 'importMenu',
+        'RoastMenu', 'ConfMenu', 'ToolkitMenu', 'viewMenu', 'helpMenu', 'newRoastMenu', 'newWindowAction', 'fileLoadAction', 'openRecentMenu', 'importMenu',
         'fileSaveAction', 'fileSaveCopyAsAction', 'exportMenu', 'convMenu', 'convFromMenu', 'saveGraphMenu', 'reportMenu', 'htmlAction', 'productionMenu',
         'productionWebAction', 'productionCsvAction', 'productionExcelAction', 'rankingMenu', 'rankingWebAction', 'rankingCsvAction', 'rankingExcelAction',
         'saveStatisticsMenu', 'printAction', 'quitAction', 'cutAction', 'copyAction', 'pasteAction', 'editGraphAction', 'backgroundAction',
@@ -2042,6 +2047,10 @@ class ApplicationWindow(QMainWindow):
         self.newRoastMenu:QMenu = QMenu(QApplication.translate('Menu', 'New'))
         if QIcon.hasThemeIcon('document-new'):
             self.newRoastMenu.setIcon(QIcon.fromTheme('document-new')) # pyright:ignore[reportUnknownArgumentType]
+
+        self.newWindowAction = QAction(QApplication.translate('Menu', 'New Window'),self)
+        self.newWindowAction.setMenuRole(QAction.MenuRole.NoRole)
+        self.newWindowAction.triggered.connect(self.newWindow)
 
         self.fileLoadAction = QAction(QApplication.translate('Menu', 'Open...'),self)
         self.fileLoadAction.setMenuRole(QAction.MenuRole.NoRole)
@@ -4035,6 +4044,8 @@ class ApplicationWindow(QMainWindow):
     def create_file_menu(self, ui_mode:UI_MODE) -> QMenu:
         file_menu = QMenu(f"&{QApplication.translate('Menu', 'File')}")
         file_menu.addMenu(self.newRoastMenu)
+        if not self.app.artisanviewerMode:
+            file_menu.addAction(self.newWindowAction)  # New Window
         file_menu.addAction(self.fileLoadAction)       # Open
         file_menu.addMenu(self.openRecentMenu)         # Open recent
         if ui_mode in {UI_MODE.EXPERT, UI_MODE.DEFAULT}:
@@ -13461,7 +13472,7 @@ class ApplicationWindow(QMainWindow):
                     prefix += self.qmc.batchprefix + str(self.qmc.roastbatchnr)
                 elif self.qmc.batchprefix != '':
                     prefix += self.qmc.batchprefix
-                filename = self.generateFilename(prefix=prefix)
+                filename = window_filename(self.generateFilename(prefix=prefix), instance_suffix)
                 filename_path = os.path.join(self.qmc.autosavepath,filename)
                 oldDir = str(QDir.current())
                 res = QDir.setCurrent(self.qmc.autosavepath)
@@ -20304,6 +20315,28 @@ class ApplicationWindow(QMainWindow):
                 settings.remove(name)
 
     # returns True on success and False otherwise
+    @pyqtSlot(bool)
+    def newWindow(self, _:bool = False) -> None:
+        try:
+            slot = next_free_instance(primaryAppGuid)
+            if slot is None:
+                self.sendmessage(QApplication.translate('Message','No more windows available'))
+                return
+            if slot:
+                # a window opened for the first time starts from a copy of these settings
+                name = f'Artisan-{slot}'
+                if platform.system() == 'Darwin':
+                    target = QSettings(application_organization_domain, name)
+                else:
+                    target = QSettings(application_organization_name, name)
+                target.setFallbacksEnabled(False)
+                if not target.allKeys():
+                    self.saveAllSettings(target, None)
+                    target.sync()
+            start_window(slot)
+        except Exception as e: # pylint: disable=broad-except
+            _log.exception(e)
+
     def closeEventSettings(self, filename:str|None = None) -> bool:
         #save window geometry and position. See QSettings documentation.
         #This information is often stored in the system registry on Windows,
